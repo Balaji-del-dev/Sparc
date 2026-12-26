@@ -16,16 +16,12 @@
  */
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, Clock, Database, ListChecks, X } from "lucide-react";
 
 import { formatDuration, humanise } from "@/lib/format";
 import type { Purpose } from "@/types";
 import { RichText } from "@/components/data-display/rich-text";
 import { isRich } from "@/lib/rich-text";
-
-/** The site-wide focus outline (`base.css`), drawn on the label of a hidden radio. */
-const FOCUS_RING =
-  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--focus)]";
 
 export function PurposeChoice({
   purpose,
@@ -39,9 +35,11 @@ export function PurposeChoice({
   const name = `purpose-${purpose.purpose_uuid}`;
 
   return (
-    <fieldset className="rounded-md border border-border p-4">
-      <legend className="px-1 text-sm font-medium">{purpose.name}</legend>
+    <fieldset className="purpose">
+      <legend>{purpose.name}</legend>
+      <p className="purpose-about">{purpose.description}</p>
 
+<<<<<<< HEAD
       <RichText text={purpose.description} className="text-sm text-text-muted" />
       {isRich(purpose.uses) ? (
         <div className="mt-2 text-xs text-text-muted">
@@ -66,23 +64,36 @@ export function PurposeChoice({
           <dt className="inline font-medium">Kept for: </dt>
           <dd className="inline">{formatDuration(purpose.retention_period)}</dd>
         </div>
+=======
+      <dl className="purpose-facts">
+        {[
+          { icon: ListChecks, label: "What this allows", value: purpose.uses },
+          {
+            icon: Database,
+            label: "Data collected",
+            value: purpose.data_categories.map((c) => humanise(c)).join(", "),
+          },
+          {
+            icon: Clock,
+            label: "Kept for",
+            value: formatDuration(purpose.retention_period),
+          },
+        ].map(({ icon: Icon, label, value }) => (
+          <div key={label}>
+            <Icon aria-hidden="true" />
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+>>>>>>> feature/console-redesign
       </dl>
 
       <div
-        className="mt-3 flex gap-2"
+        className="purpose-answer"
         role="radiogroup"
         aria-label={`Your choice for ${purpose.name}`}
       >
-        <label
-          className={[
-            "flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm",
-            // The radio is visually hidden; its focus shows on the box she sees.
-            FOCUS_RING,
-            value === true
-              ? "border-success-border bg-success-subtle font-medium text-success-text"
-              : "border-border hover:bg-surface-hover",
-          ].join(" ")}
-        >
+        <label data-answer="yes">
           <input
             type="radio"
             name={name}
@@ -90,20 +101,9 @@ export function PurposeChoice({
             checked={value === true}
             onChange={() => onChange(true)}
           />
-          <Check className="size-4" aria-hidden="true" />I agree
+          <Check aria-hidden="true" />I agree
         </label>
-
-        <label
-          className={[
-            "flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm",
-            // The radio is visually hidden; its focus shows on the box she sees.
-            FOCUS_RING,
-            value === false
-              ? "border-border-strong bg-bg-inset font-medium text-text"
-              : "border-border hover:bg-surface-hover",
-            purpose.is_mandatory ? "cursor-not-allowed opacity-50" : "",
-          ].join(" ")}
-        >
+        <label data-answer="no">
           <input
             type="radio"
             name={name}
@@ -112,7 +112,7 @@ export function PurposeChoice({
             disabled={purpose.is_mandatory}
             onChange={() => onChange(false)}
           />
-          <X className="size-4" aria-hidden="true" />
+          <X aria-hidden="true" />
           {purpose.is_mandatory ? "Cannot be refused" : "I do not agree"}
         </label>
       </div>

@@ -10,46 +10,26 @@
  * - **Who her data was shared with** (s.11(1)(b)), answered from `export_line`
  *   rather than by somebody parsing an archived CSV.
  *
- * Withdrawal is one click from the record it concerns. Making it harder to find
- * than consent was is exactly what s.6(4) forbids.
- *
- * A list and the one chosen beside it (2026-11-12, mock-up B), as My requests
- * is: each consent was a card with four buttons, a sentence and two panels
- * that opened inside it, and the page read as complicated. The consents are
- * now a list; the chosen one shows its purposes, its notice and its history
- * as three tabs, with one button to withdraw and one to download. The words
- * are shorter: "View notice", not "Show the exact notice I was given".
+ * Laid out as the staff console's registers are (2026-12-25): the list, with its
+ * search and filters; a record of its own behind each line (`?consent=`); and who
+ * her data went to as a second list (`?view=sharing`). Which of them is open is in
+ * the address, so Back, a reload and a link from a request all find it.
  */
 "use client";
 
-import { ArrowLeft, FileDown, Share2, ShieldOff } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import * as React from "react";
 
-import { ActivityFeed } from "@/components/data-display/activity-feed";
+import { useAddress } from "@/components/data-display/url-state";
 import { PageHeader } from "@/components/layout/app-shell";
+import { Button, Card, EmptyState, Skeleton } from "@/components/ui/primitives";
 import { EmptyConsent } from "@/components/ui/graphics";
-import {
-  Alert,
-  Button,
-  Card,
-  EmptyState,
-  Mono,
-  Skeleton,
-} from "@/components/ui/primitives";
-import { StatusBadge } from "@/components/ui/status";
-import { Tab, TabList, TabPanel, Tabs } from "@/components/ui/tabs";
-import {
-  useMyConsentGrants,
-  useMyConsentNotice,
-  useMyConsentTrail,
-  useMyConsents,
-  useMyDisclosures,
-  useWithdraw,
-} from "@/features/my-consents";
-import { downloadMyConsentRecord } from "@/features/my-consents/api";
-import { langTag } from "@/features/public-consent/components/languages";
+import { useMyConsents } from "@/features/my-consents";
+import { ConsentList } from "@/features/my-consents/components/consent-list";
+import { ConsentRecord } from "@/features/my-consents/components/consent-record";
+import { LoadFailed } from "@/components/data-display/load-failed";
+import { SharingList } from "@/features/my-consents/components/sharing-list";
 import { HomeStrip } from "@/features/rights/components/home-strip";
+<<<<<<< HEAD
 import { ApiError } from "@/lib/errors";
 import {
   cn,
@@ -91,41 +71,25 @@ function stateOf(c: MyConsent): "withdrawn" | "declined" | "partial" | "consente
 function purposeCount(granted: number, total: number): string {
   return `${granted} of ${total} ${total === 1 ? "purpose" : "purposes"}`;
 }
+=======
+>>>>>>> feature/console-redesign
 
 export default function MyConsentsPage() {
-  const router = useRouter();
   const params = useSearchParams();
-  const consents = useMyConsents();
-  const disclosures = useMyDisclosures();
-  // The one she chose: a consent, or who her data was shared with. A link
-  // may name a consent (`?consent=`) - a request "about one consent only"
-  // opens it (UX review 2026-10-05). None chosen, a wide screen shows the
-  // first beside the list; a phone shows the list.
-  const [chosen, setChosen] = React.useState<string | null>(params.get("consent"));
-  // A link on this page to another consent - one in its history - changes
-  // only the address, and the page stays mounted. Follow the address when it
-  // names a different one, or the link "did nothing" unless opened in a new
-  // tab (2026-12-07).
-  const linked = params.get("consent");
-  const [followed, setFollowed] = React.useState(linked);
-  if (linked !== followed) {
-    setFollowed(linked);
-    if (linked) setChosen(linked);
-  }
-  const all = consents.data ?? [];
-  const current =
-    chosen === SHARING ? null : (all.find((c) => c.consent_uuid === chosen) ?? all[0] ?? null);
-  const sharing = chosen === SHARING;
-  const shared = (disclosures.data ?? []) as Disclosure[];
+  const consent = params.get("consent");
+  if (consent) return <RecordView uuid={consent} />;
 
-  function choose(uuid: string) {
-    setChosen(uuid);
-    // The address names it, so a reload or a shared link opens the same one.
-    router.replace(uuid === SHARING ? "/my-consents" : `/my-consents?consent=${uuid}`, {
-      scroll: false,
-    });
-    // On a phone the record replaces the list: start it at its top.
-    if (window.matchMedia?.("(max-width: 1023px)").matches) window.scrollTo({ top: 0 });
+  if (params.get("view") === "sharing") {
+    return (
+      <>
+        <PageHeader
+          title="Data sharing"
+          description="Organisations that received your data."
+          back={{ href: "/my-consents", label: "All consents" }}
+        />
+        <SharingList />
+      </>
+    );
   }
 
   return (
@@ -134,180 +98,22 @@ export default function MyConsentsPage() {
         title="My consents"
         description="Your consents, the notices you were shown and where your data was shared. You can withdraw at any time."
       />
-
       <HomeStrip />
-
-      {consents.isLoading && <Skeleton className="h-48" />}
-
-      {consents.error && (
-        <Alert tone="danger" title="Could not load your consents">
-          {consents.error.userMessage()}
-        </Alert>
-      )}
-
-      {consents.data && all.length === 0 && (
-        <Card>
-          <EmptyState
-            illustration={<EmptyConsent />}
-            title="No consent records"
-            description="When you agree to a notice, it will appear here."
-          />
-        </Card>
-      )}
-
-      {all.length > 0 && (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <Card className={cn("overflow-hidden", chosen && "hidden lg:block")}>
-            <ul aria-label="Your consents">
-              {all.map((c) => (
-                <li key={c.consent_uuid} className="border-b border-border">
-                  <ConsentRow
-                    consent={c}
-                    selected={!sharing && c.consent_uuid === current?.consent_uuid}
-                    onChoose={() => choose(c.consent_uuid)}
-                  />
-                </li>
-              ))}
-              <li>
-                <button
-                  type="button"
-                  aria-current={sharing ? "true" : undefined}
-                  onClick={() => choose(SHARING)}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-hover",
-                    sharing &&
-                      "bg-accent-subtle shadow-[inset_3px_0_0_var(--accent)] hover:bg-accent-subtle",
-                  )}
-                >
-                  <span className="flex items-center gap-2 text-sm font-semibold text-accent-text">
-                    <Share2 className="size-4" aria-hidden="true" />
-                    Data sharing
-                  </span>
-                  {disclosures.data && (
-                    <span className="text-xs text-text-muted">
-                      {shared.length === 0
-                        ? "None"
-                        : shared.length === 1
-                          ? "1 record"
-                          : `${shared.length} records`}
-                    </span>
-                  )}
-                </button>
-              </li>
-            </ul>
-          </Card>
-
-          <Card
-            id="consent-detail"
-            className={cn("scroll-mt-24 p-5 lg:sticky lg:top-6", !chosen && "hidden lg:block")}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mb-3 lg:hidden"
-              onClick={() => setChosen(null)}
-            >
-              <ArrowLeft className="size-4" />
-              All consents
-            </Button>
-            {sharing ? (
-              <Sharing
-                items={shared}
-                isLoading={disclosures.isLoading}
-                error={disclosures.error}
-                retry={disclosures.refetch}
-              />
-            ) : (
-              current && (
-                <ConsentDetail
-                  key={current.consent_uuid}
-                  consent={current}
-                  // A withdrawal is a new record that takes the old one's
-                  // place in the list: follow it there.
-                  onReplaced={setChosen}
-                />
-              )
-            )}
-          </Card>
-        </div>
-      )}
+      <ConsentList />
     </>
   );
 }
 
-/** One consent in the list: the study, where it stands, how much, and when. */
-function ConsentRow({
-  consent: c,
-  selected,
-  onChoose,
-}: {
-  consent: MyConsent;
-  selected: boolean;
-  onChoose: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-current={selected ? "true" : undefined}
-      onClick={onChoose}
-      className={cn(
-        "block w-full px-4 py-3 text-left transition-colors hover:bg-surface-hover",
-        selected && "bg-accent-subtle shadow-[inset_3px_0_0_var(--accent)] hover:bg-accent-subtle",
-      )}
-    >
-      <span className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-sm font-semibold">{c.project_name}</span>
-        <StatusBadge kind="consent" value={stateOf(c)} />
-      </span>
-      <span className="mt-0.5 block text-xs text-text-muted">
-        {purposeCount(c.granted_count, c.purpose_count)} · {formatDate(c.affirmative_action_at)}
-      </span>
-    </button>
-  );
-}
-
-type DetailTab = "purposes" | "notice" | "history";
-
-function ConsentDetail({
-  consent,
-  onReplaced,
-}: {
-  consent: MyConsent;
-  onReplaced: (uuid: string) => void;
-}) {
-  const toast = useToast();
-  const [tab, setTab] = React.useState<DetailTab>("purposes");
-  const grants = useMyConsentGrants(consent.consent_uuid);
-  const withdraw = useWithdraw(consent.consent_uuid);
-  // What she is about to withdraw, while she is asked: everything, or one
-  // purpose. Asked both times - withdrawing is one click to reach, and one
-  // more to mean.
-  const [confirming, setConfirming] = React.useState<
-    "all" | { purpose_uuid: string; name: string } | null
-  >(null);
-  const active = consent.granted_count > 0;
-
-  async function doWithdraw() {
-    if (!confirming) return;
-    try {
-      const result = await withdraw.mutateAsync(
-        confirming === "all" ? { all: true } : { purposes: [confirming.purpose_uuid] },
-      );
-      toast.success(
-        "Withdrawal recorded",
-        result.stopped.length ? `Stopped: ${result.stopped.join(", ")}.` : undefined,
-      );
-      setConfirming(null);
-      onReplaced(result.consent_uuid);
-    } catch (err) {
-      toast.error(
-        "Withdrawal failed",
-        err instanceof ApiError ? err.userMessage() : "Could not record the withdrawal.",
-      );
-    }
-  }
+function RecordView({ uuid }: { uuid: string }) {
+  const router = useRouter();
+  const consents = useMyConsents();
+  // The list's filters stay in the address, so the way back finds them as set.
+  const address = useAddress("/my-consents");
+  const back = address({ consent: null });
+  const record = consents.data?.find((c) => c.consent_uuid === uuid);
 
   return (
+<<<<<<< HEAD
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
         <div className="min-w-0 flex-1">
@@ -581,43 +387,43 @@ function Sharing({
         <EmptyState
           title="No sharing recorded"
           description="None of your data has been sent to another organisation."
+=======
+    <>
+      <PageHeader
+        title={record?.project_name ?? "Consent"}
+        back={{ href: back, label: "All consents" }}
+        heading={false}
+      />
+      {record ? (
+        <ConsentRecord
+          key={record.consent_uuid}
+          consent={record}
+          onReplaced={(next) => router.replace(address({ consent: next }))}
+        />
+      ) : consents.isLoading || consents.isFetching ? (
+        <Skeleton className="h-56 rounded-2xl" />
+      ) : consents.error ? (
+        <LoadFailed
+          what="this consent"
+          error={consents.error}
+          retry={() => consents.refetch()}
+>>>>>>> feature/console-redesign
         />
       ) : (
-        <ul className="divide-y divide-border rounded-md border border-border">
-          {items.map((item) => (
-            <li key={item.export_uuid} className="px-4 py-3">
-              <p className="text-sm font-medium">{item.processor_name ?? item.site_label}</p>
-              <p className="mt-0.5 text-xs text-text-muted">
-                {item.project_name} · {formatDateTime(item.exported_at)}
-              </p>
-            </li>
-          ))}
-        </ul>
+        // An older record: a change writes a new one, and the list has the latest.
+        <Card>
+          <EmptyState
+            illustration={<EmptyConsent />}
+            title="This record is not in your list"
+            description="It may have been replaced when you changed your consent. Your list has the latest one."
+            action={
+              <Button variant="secondary" onClick={() => router.push(back)}>
+                All consents
+              </Button>
+            }
+          />
+        </Card>
       )}
-    </div>
-  );
-}
-
-/**
- * A panel whose request failed. It says so, and offers to ask again, rather
- * than falling through to its empty state: "Not shared with anyone" read after
- * a failed request is a false statement about her data (review UX-2).
- */
-function LoadFailed({
-  what,
-  error,
-  retry,
-}: {
-  what: string;
-  error: unknown;
-  retry: () => unknown;
-}) {
-  return (
-    <Alert tone="danger" title={`Could not load ${what}`}>
-      <p>{error instanceof ApiError ? error.userMessage() : "The request did not complete."}</p>
-      <Button variant="secondary" size="sm" className="mt-2" onClick={() => void retry()}>
-        Try again
-      </Button>
-    </Alert>
+    </>
   );
 }
